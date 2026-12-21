@@ -59,7 +59,7 @@ class FromEnv(unittest.TestCase):
             "openrouter_base_url": "https://openrouter.ai/api/v1", "ollama_num_ctx": 32768,
             "llama_cpp_base_url": None, "custom_api_base_url": None, "custom_api_model": None,
             "default_threads": 4, "default_max_results": 50, "default_max_scrape": 10,
-            "default_content_chars": 8000, "default_preset": "threat_intel",
+            "default_content_chars": 8000, "default_preset": "general",
             "default_preset_set": False, "robin_model": None, "cache_dir": None,
         }
         cfg = RobinConfig.from_env(env={})
@@ -131,12 +131,12 @@ class FromEnv(unittest.TestCase):
 
     def test_default_preset_set_records_whether_the_user_chose_a_domain(self):
         """Setting the built-in preset is a choice; unset, empty or a placeholder is not."""
-        for raw, chosen, preset in ((None, False, "threat_intel"),
+        for raw, chosen, preset in ((None, False, "general"),
                                     ("threat_intel", True, "threat_intel"),
                                     ('"threat_intel"', True, "threat_intel"),
                                     ("personal_identity", True, "personal_identity"),
-                                    ("your_preset", False, "threat_intel"),
-                                    ("", False, "threat_intel")):
+                                    ("your_preset", False, "general"),
+                                    ("", False, "general")):
             with self.subTest(raw=raw):
                 cfg = from_env(**({} if raw is None else {"ROBIN_DEFAULT_PRESET": raw}))
                 self.assertEqual((cfg.default_preset_set, cfg.default_preset), (chosen, preset))

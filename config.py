@@ -25,7 +25,7 @@ DEFAULT_OLLAMA_NUM_CTX = 32768
 # The sidebar's depth settings, as the one place their numbers are written.
 # `pipeline.py` imports these and the MCP tool schema is built from them, so a
 # default moves in one edit rather than three.
-DEFAULT_PRESET = "threat_intel"
+DEFAULT_PRESET = "general"
 DEFAULT_MAX_RESULTS = 50
 DEFAULT_MAX_SCRAPE = 10
 DEFAULT_CONTENT_CHARS = 8000
@@ -114,7 +114,7 @@ class RobinConfig:
 	default_content_chars: int = DEFAULT_CONTENT_CHARS
 	default_preset: str = DEFAULT_PRESET
 	# Whether the user set ROBIN_DEFAULT_PRESET at all. Comparing the value to
-	# the built-in default cannot tell "unset" from "set to threat_intel", and
+	# the built-in default cannot tell "unset" from "set to general", and
 	# only the second is a choice the MCP server may act on without asking.
 	default_preset_set: bool = False
 	# The same for ROBIN_DEFAULT_MAX_RESULTS: only a value the user set may cap

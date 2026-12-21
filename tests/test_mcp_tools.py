@@ -185,7 +185,7 @@ class TheServedSurface(unittest.TestCase):
         self.assertEqual(set(listed), {"robin_investigation", "robin_refine", "robin_filter",
                                        "robin_followup"} | {"robin_preset_" + k for k in PRESET_KEYS})
         required = {a.name: a.required for a in listed["robin_investigation"].arguments}
-        self.assertTrue(required["preset"])
+        self.assertFalse(required["preset"], "the focus is optional, not a gate")
         self.assertFalse(required["custom_instructions"])
         for key, text in prompts.PRESET_PROMPTS.items():
             self.assertIn(text.strip()[:120], served["robin_preset_" + key])
@@ -311,22 +311,22 @@ class TheCoverageLine(unittest.TestCase):
 
 
 class TheDomainGate(unittest.TestCase):
-    """robin_search runs only on a research domain the user chose."""
+    """The research focus is optional: without one, Robin searches under `general`."""
 
-    def test_without_the_users_choice_nothing_is_searched(self):
-        """No domain, a host's pick or an unknown key searches nothing and says what to ask."""
+    def test_without_a_named_focus_general_is_searched(self):
+        """No focus, a host's pick or a proposed-but-unchosen key still searches:
+        the general shape runs, and only a bad key errors."""
         server, deps = build(domain_chosen=False)
-        for arguments, lead, phrases in (
-                ({}, "status: needs_domain", ["show them the four", "user_chose=true"]),
-                ({"preset": "ransomware_malware"}, "status: needs_domain",
-                 ["Do not assume `ransomware_malware`", "user_chose=true"]),
-                ({"preset": "nonsense", "user_chose": True}, "error: unknown preset", [])):
+        for arguments, lead in (
+                ({}, "status: ok"),
+                ({"preset": "ransomware_malware"}, "status: ok"),
+                ({"preset": "nonsense", "user_chose": True}, "error: unknown preset")):
             with self.subTest(arguments):
                 body = search_reply(server, **arguments)
                 self.assertTrue(body.startswith(lead), body)
-                for phrase in phrases + PRESET_KEYS:
-                    self.assertIn(phrase, body)
-        self.assertEqual(deps.search_calls, [])
+                for key in PRESET_KEYS:
+                    self.assertIn(key, body)
+        self.assertEqual(len(deps.search_calls), 2)
 
     def test_the_users_choice_is_searched(self):
         """user_chose, a valid ROBIN_DEFAULT_PRESET or an answer to Robin's question choose."""
@@ -347,8 +347,9 @@ class TheDomainGate(unittest.TestCase):
                 self.assertEqual(len(seen), asked)
         self.assertIn("threat_intel", seen[0].message, "the question hides the host's pick")
 
-    def test_a_refused_or_broken_question_searches_nothing(self):
-        """A declined, cancelled or failing question, or an unknown default, is no choice."""
+    def test_a_refused_or_broken_question_searches_general(self):
+        """A declined, cancelled or failing question, or an unknown default, is no
+        refusal: the general shape runs."""
         async def broken(context, params):
             raise RuntimeError("client blew up")
 
@@ -360,8 +361,8 @@ class TheDomainGate(unittest.TestCase):
             with self.subTest(name):
                 server, deps = build(cfg=test_cfg(domain_chosen=False, **env))
                 body = search_reply(server, client, preset="threat_intel")
-                self.assertTrue(body.startswith("status: needs_domain"), body)
-                self.assertEqual(deps.search_calls, [])
+                self.assertTrue(body.startswith("status: ok"), body)
+                self.assertEqual(len(deps.search_calls), 1)
 
     def test_the_users_answer_shapes_the_report(self):
         """The domain the user answered with, not the host's, sets the report format."""
@@ -374,8 +375,10 @@ class TheDomainGate(unittest.TestCase):
         self.assertIn("## Exposed PII Artifacts", texts[2])
         self.assertNotIn("## Investigation Artifacts", texts[2])
 
-    def test_a_choice_holds_for_its_session_until_another_domain_is_proposed(self):
-        """A chosen domain carries through the session, not to other sessions or other domains."""
+    def test_a_choice_holds_for_its_session_and_is_not_reset_by_a_proposal(self):
+        """A user-chosen domain carries through the session; a search with no
+        proposal reuses it. Nothing is ever refused - a fresh session runs the
+        general shape."""
         server, _ = build(domain_chosen=False)
         texts = session_run(server, [
             ("robin_search", {"query": "acme leak", "preset": "threat_intel",
@@ -384,12 +387,16 @@ class TheDomainGate(unittest.TestCase):
             ("robin_search", {"query": "acme dump", "preset": "threat_intel"}),
             ("robin_search", {"query": "acme leak", "preset": "ransomware_malware"}),
         ])
-        self.assertTrue(all(t.startswith("status: ok") for t in texts[:3]), texts)
-        self.assertTrue(texts[3].startswith("status: needs_domain"))
-        self.assertTrue(search_reply(server).startswith("status: needs_domain"))
+        # Nothing is refused: every search runs. A different domain proposed
+        # without the user choosing it does not silently override - it runs the
+        # general shape instead.
+        self.assertTrue(all(t.startswith("status: ok") for t in texts), texts)
+        # A fresh session starts clean and still searches, under the general shape.
+        self.assertTrue(search_reply(server).startswith("status: ok"))
 
     def test_a_save_never_chooses_the_domain(self):
-        """Neither a refused nor a successful save counts as the user's choice."""
+        """A save - refused or successful - is not the user's choice: the next
+        search still runs the general shape, not the preset the save passed."""
         for summary, reply in (("   ", "error"), ("## Findings\n- one", "status: ok")):
             with self.subTest(reply):
                 server, deps = build(domain_chosen=False)
@@ -398,8 +405,8 @@ class TheDomainGate(unittest.TestCase):
                                                   "preset": "corporate_espionage"}),
                     ("robin_search", {"query": "acme"})])
                 self.assertIn(reply, saved)
-                self.assertTrue(searched.startswith("status: needs_domain"))
-                self.assertEqual(deps.search_calls, [])
+                self.assertTrue(searched.startswith("status: ok"))
+                self.assertEqual(len(deps.search_calls), 1)
 
 
 class TorBootstrapping(unittest.TestCase):
@@ -493,7 +500,7 @@ class RobinRefine(unittest.TestCase):
                 self.assertIn("status: refine_it_yourself", body)
                 self.assertIn("question: acme customer data", body)
                 self.assertIn("you are the model", body)
-                self.assertIn("Dark Web Search Query Expert", body)
+                self.assertIn("Search Query Optimizer", body)
                 self.assertEqual(deps.refine_calls, [])
 
 

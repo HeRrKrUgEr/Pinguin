@@ -75,9 +75,9 @@ class RobinSaveInvestigation(SavingCase):
         self.assertEqual(self.loaded()[0]["model"], "claude-sonnet-4")
 
     def test_what_it_cannot_save_honestly_is_refused_unwritten(self):
-        """An unknown preset, an empty report, or too long a report or list writes nothing."""
+        """An empty report, or too long a report or list, writes nothing. An
+        unknown preset no longer refuses: it is saved under the general shape."""
         for overrides, said in (
-                ({"preset": "nonsense"}, "unknown preset"),
                 ({"summary": "  \n  "}, "the report is empty"),
                 ({"summary": "A" * 200_001}, "at most 200000 characters"),
                 ({"sources": [{"title": "t%d" % i, "link": "http://a%d.onion/" % i}
@@ -86,10 +86,7 @@ class RobinSaveInvestigation(SavingCase):
             with self.subTest(said):
                 body = text_of(self.save(**overrides))
                 self.assertIn(said, body)
-                if "preset" in overrides:
-                    for key in prompts.PRESET_PROMPTS:
-                        self.assertIn(key, body)
-        self.assertEqual(self.files(), [])
+                self.assertEqual(self.files(), [])
 
     def test_a_long_title_or_link_is_trimmed_and_a_full_report_kept(self):
         """A 200,000-character report saves whole; a title and link are cut to 200 and 500."""
@@ -249,7 +246,7 @@ class TheSaveAllowance(SavingCase):
         """Saves refused for their content leave all thirty slots."""
         async def body():
             async with connect(self.server) as session:
-                await self.saves(session, 5, preset="nonsense")
+                await self.saves(session, 5, summary="   ")
                 return await self.saves(session, 30)
 
         self.assertTrue(all(r.startswith("status: ok") for r in run(body)))

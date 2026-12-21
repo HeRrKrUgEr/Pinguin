@@ -320,8 +320,55 @@ def get_model_choices(cfg: Optional[RobinConfig] = None) -> List[str]:
     return gated_base_models + ordered_dynamic
 
 
+def _model_tokens(name):
+    return re.findall(r"[a-z0-9]+", str(name).lower())
+
+
+def _is_token_subsequence(needle_tokens, haystack_tokens):
+    # startswith, not equality: "qwen" must reach the "qwen2" in a local id
+    # like "qwen2.5-7b-instruct-abliterated".
+    i = 0
+    for token in haystack_tokens:
+        if i < len(needle_tokens) and token.startswith(needle_tokens[i]):
+            i += 1
+    return i == len(needle_tokens)
+
+
+def _fuzzy_model_match(requested, candidates):
+    """Loose resolution for local/custom names: exact, punctuation-blind, then
+    token subsequence (closest id wins). None when no candidate fits."""
+    requested = str(requested).strip()
+    if not requested:
+        return None
+    lowered = requested.lower()
+    for candidate in candidates:
+        if str(candidate).strip().lower() == lowered:
+            return candidate
+    norm_requested = re.sub(r"[^a-z0-9]", "", lowered)
+    for candidate in candidates:
+        if re.sub(r"[^a-z0-9]", "", str(candidate).lower()) == norm_requested:
+            return candidate
+    needle = _model_tokens(requested)
+    if not needle:
+        return None
+    best, best_score = None, None
+    for candidate in candidates:
+        haystack = _model_tokens(candidate)
+        if _is_token_subsequence(needle, haystack):
+            score = len(haystack) - len(needle)
+            if best_score is None or score < best_score:
+                best, best_score = candidate, score
+    return best
+
+
 def resolve_model_config(model_choice: str, cfg: Optional[RobinConfig] = None):
-    """Resolve a model choice (case-insensitive) to its client config, or None.
+    """Resolve a model choice to its client config, or None.
+
+    Cloud models match exactly against the registry; local, custom and Ollama
+    models match loosely (exact, then punctuation-blind, then token
+    subsequence), so "Qwen Abliterated" finds the endpoint's own id. A
+    configured custom endpoint always resolves: when it lists no models, the
+    caller's name is trusted as-is.
 
     Returns {"class", "constructor_params"}. Every endpoint and credential in it
     comes from `cfg`, so two configs get two independent clients.
@@ -337,22 +384,22 @@ def resolve_model_config(model_choice: str, cfg: Optional[RobinConfig] = None):
                 return constructor
 
     # llama.cpp (OpenAI-compatible)
-    for llama_model in fetch_llama_cpp_models(cfg):
-        if _normalize_model_name(llama_model) == model_choice_lower:
-            base = (cfg.llama_cpp_base_url or "").rstrip("/")
-            if not base.endswith("/v1"):
-                base += "/v1"
-            return {
-                "class": ChatOpenAI,
-                "constructor_params": {
-                    "model_name": llama_model,
-                    "base_url": base,
-                    # A placeholder, never the OpenAI key: llama.cpp ignores it
-                    # and the endpoint is not OpenAI's to send a live key to.
-                    "api_key": "sk-local",
-                    "streaming": False,
-                },
-            }
+    llama_model = _fuzzy_model_match(model_choice, fetch_llama_cpp_models(cfg))
+    if llama_model is not None:
+        base = (cfg.llama_cpp_base_url or "").rstrip("/")
+        if not base.endswith("/v1"):
+            base += "/v1"
+        return {
+            "class": ChatOpenAI,
+            "constructor_params": {
+                "model_name": llama_model,
+                "base_url": base,
+                # A placeholder, never the OpenAI key: llama.cpp ignores it
+                # and the endpoint is not OpenAI's to send a live key to.
+                "api_key": "sk-local",
+                "streaming": False,
+            },
+        }
 
     # Custom OpenAI-compatible API: a manual model name or a discovered one.
     custom_candidates = list(fetch_custom_api_models(cfg))
@@ -360,34 +407,50 @@ def resolve_model_config(model_choice: str, cfg: Optional[RobinConfig] = None):
         manual = cfg.custom_api_model.strip()
         if _normalize_model_name(manual) not in {_normalize_model_name(m) for m in custom_candidates}:
             custom_candidates.append(manual)
-    for custom_model in custom_candidates:
-        if _normalize_model_name(custom_model) == model_choice_lower:
-            base = (cfg.custom_api_base_url or "").rstrip("/")
-            if not base.endswith("/v1"):
-                base += "/v1"
-            return {
-                "class": ChatOpenAI,
-                "constructor_params": {
-                    "model_name": custom_model,
-                    "base_url": base,
-                    "api_key": cfg.custom_api_key or "sk-custom",
-                    "streaming": False,
-                },
-            }
+    custom_model = _fuzzy_model_match(model_choice, custom_candidates)
+    if custom_model is not None:
+        base = (cfg.custom_api_base_url or "").rstrip("/")
+        if not base.endswith("/v1"):
+            base += "/v1"
+        return {
+            "class": ChatOpenAI,
+            "constructor_params": {
+                "model_name": custom_model,
+                "base_url": base,
+                "api_key": cfg.custom_api_key or "sk-custom",
+                "streaming": False,
+            },
+        }
 
-    for ollama_model in fetch_ollama_models(cfg):
-        if _normalize_model_name(ollama_model) == model_choice_lower:
-            return {
-                "class": ChatOllama,
-                "constructor_params": {
-                    "model": ollama_model,
-                    "base_url": cfg.ollama_base_url,
-                    # Without this, Ollama's own default window applies and the
-                    # tail of every investigation is dropped before the model
-                    # ever sees it, however large the model's real context is.
-                    "num_ctx": cfg.ollama_num_ctx,
-                },
-            }
+    ollama_model = _fuzzy_model_match(model_choice, fetch_ollama_models(cfg))
+    if ollama_model is not None:
+        return {
+            "class": ChatOllama,
+            "constructor_params": {
+                "model": ollama_model,
+                "base_url": cfg.ollama_base_url,
+                # Without this, Ollama's own default window applies and the
+                # tail of every investigation is dropped before the model
+                # ever sees it, however large the model's real context is.
+                "num_ctx": cfg.ollama_num_ctx,
+            },
+        }
+
+    # A custom OpenAI-compatible endpoint is configured: trust the name the
+    # caller gave (many local servers do not advertise /v1/models).
+    if cfg.custom_api_base_url:
+        base = cfg.custom_api_base_url.rstrip("/")
+        if not base.endswith("/v1"):
+            base = base + "/v1"
+        return {
+            "class": ChatOpenAI,
+            "constructor_params": {
+                "model_name": model_choice,
+                "base_url": base,
+                "api_key": cfg.custom_api_key or "sk-custom",
+                "streaming": False,
+            },
+        }
 
     return None
 

@@ -171,7 +171,7 @@ def fence_spans(text):
 
 
 def stage_of(system_prompt):
-    for marker, stage in (("Search Query Expert", "refine"), ("Search Result Analyst", "filter"),
+    for marker, stage in (("Search Query Optimizer", "refine"), ("Search Result Analyst", "filter"),
                           ("SEARCH QUERIES", "pivots"), ("follow-up questions", "followup")):
         if marker in system_prompt:
             return stage

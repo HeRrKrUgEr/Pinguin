@@ -141,9 +141,9 @@ class StubDeps:
         return dict(self.llm_health)
 
 
-# robin_search runs only on a research domain the user chose. Most tests are
-# about something else, so by default the server runs as if the user had set
-# ROBIN_DEFAULT_PRESET, which is one of the ways a user chooses.
+# The research focus is optional; without one, robin_search runs under `general`.
+# Most tests are about something else, so by default the server runs as if the
+# user had set ROBIN_DEFAULT_PRESET, which is one of the ways a user chooses.
 DEFAULT_TEST_PRESET = "threat_intel"
 
 

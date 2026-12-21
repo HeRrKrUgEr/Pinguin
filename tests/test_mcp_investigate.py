@@ -282,7 +282,8 @@ class TheRunIsSaved(unittest.TestCase):
 
 
 class WhatItNeedsBeforeRunning(unittest.TestCase):
-    """robin_investigate runs only with Tor up and a research domain the user chose."""
+    """robin_investigate runs with Tor up; the research focus is optional and
+    defaults to `general` when the user does not choose one."""
 
     def build(self, **env):
         return build(StubDeps(investigation=an_investigation()),
@@ -301,38 +302,37 @@ class WhatItNeedsBeforeRunning(unittest.TestCase):
         body = investigate(server, elicitation_client(
             content={"preset": "ransomware_malware"}, seen=seen), preset="")
         self.assertEqual(len(seen), 1)
-        self.assertIn("research domain", seen[0].message.lower())
+        self.assertIn("research focus", seen[0].message.lower())
         for key in PRESET_KEYS:
             self.assertIn(key, json.dumps(seen[0].requestedSchema))
         self.assertEqual(deps.run_calls[-1]["preset"], "ransomware_malware")
         self.assertTrue(body.startswith("status: ok"), body)
 
-    def test_without_the_users_answer_nothing_runs(self):
-        """A refused, failing or impossible question, a host's pick or a bad key runs nothing."""
+    def test_without_the_users_answer_general_runs(self):
+        """A refused, failing or impossible question, or a host's pick, runs the
+        general shape rather than refusing; only a bad key errors."""
         async def broken(context, params):
             raise RuntimeError("the client blew up")
 
-        for name, env, arguments, client, lead in (
-                ("declined", {}, {"preset": ""}, elicitation_client(action="decline"), ""),
-                ("cancelled", {}, {"preset": ""}, elicitation_client(action="cancel"), ""),
-                ("errored", {}, {"preset": ""}, {"elicitation_callback": broken}, ""),
-                ("cannot ask", {}, {"preset": ""}, {}, ""),
-                ("host's pick", {}, {}, {}, "Do not assume `threat_intel`"),
-                ("unknown default", {"ROBIN_DEFAULT_PRESET": "bogus"}, {"preset": ""}, {}, ""),
-                ("unknown preset", {}, {"preset": "nonsense"}, {}, "error: unknown preset")):
+        for name, env, arguments, client, run_it in (
+                ("declined", {}, {"preset": ""}, elicitation_client(action="decline"), True),
+                ("cancelled", {}, {"preset": ""}, elicitation_client(action="cancel"), True),
+                ("errored", {}, {"preset": ""}, {"elicitation_callback": broken}, True),
+                ("cannot ask", {}, {"preset": ""}, {}, True),
+                ("host's pick", {}, {}, {}, True),
+                ("unknown default", {"ROBIN_DEFAULT_PRESET": "bogus"}, {"preset": ""}, {}, True),
+                ("unknown preset", {}, {"preset": "nonsense"}, {}, False)):
             with self.subTest(name):
                 server, deps = self.build(**env)
                 body = investigate(server, client, **arguments)
-                self.assertEqual(deps.run_calls, [])
-                for key in PRESET_KEYS:
-                    self.assertIn(key, body)
-                if lead.startswith("error:"):
-                    self.assertTrue(body.startswith(lead), body)
-                    continue
-                self.assertTrue(body.startswith("error: no research domain chosen"), body)
-                self.assertIn("call robin_investigate again with `preset`", body)
-                self.assertIn("user_chose=true", body)
-                self.assertIn(lead, body)
+                if run_it:
+                    self.assertTrue(body.startswith("status: ok"), body)
+                    self.assertEqual(deps.run_calls[-1]["preset"], "general")
+                else:
+                    self.assertTrue(body.startswith("error: unknown preset"), body)
+                    self.assertEqual(deps.run_calls, [])
+                    for key in PRESET_KEYS:
+                        self.assertIn(key, body)
 
     def test_a_choice_already_made_is_not_asked_again(self):
         """user_chose, or a valid ROBIN_DEFAULT_PRESET, runs without a question."""

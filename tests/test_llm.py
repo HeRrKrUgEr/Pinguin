@@ -16,7 +16,7 @@ from llm_utils import BufferedStreamingHandler
 from tests.mcp_harness import results
 from tests.stubs import quiet_logger
 
-PRESET_KEYS = ("threat_intel", "ransomware_malware", "personal_identity", "corporate_espionage")
+PRESET_KEYS = ("general", "threat_intel", "ransomware_malware", "personal_identity", "corporate_espionage")
 
 
 def selected(reply):
@@ -68,7 +68,8 @@ class PromptsLiveInOneModule(unittest.TestCase):
         for table in (prompts.PRESET_PROMPTS, prompts.PRESETS, prompts.FOLLOWUP_PERSONAS):
             self.assertEqual(tuple(table), PRESET_KEYS)
         self.assertEqual([label for label, _ in prompts.PRESETS.values()],
-                         ["🔍 Dark Web Threat Intel", "🦠 Ransomware / Malware Focus",
+                         ["🌐 General / Any Topic", "🔍 Dark Web Threat Intel",
+                          "🦠 Ransomware / Malware Focus",
                           "👤 Personal / Identity Investigation",
                           "🏢 Corporate Espionage / Data Leaks"])
         for key, (label, description) in prompts.PRESETS.items():

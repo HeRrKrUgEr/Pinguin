@@ -301,8 +301,8 @@ def _generate_final_string(results, truncate=False):
     return "\n".join(s for s in final_str)
 
 
-def generate_summary(llm, query, content, preset="threat_intel", custom_instructions=""):
-    system_prompt = PRESET_PROMPTS.get(preset, PRESET_PROMPTS["threat_intel"])
+def generate_summary(llm, query, content, preset="general", custom_instructions=""):
+    system_prompt = PRESET_PROMPTS.get(preset, PRESET_PROMPTS["general"])
     invoke_vars = {"query": query, "content": _flatten_scraped(content)}
     if custom_instructions and custom_instructions.strip():
         # Append as a template placeholder filled by an invoke value, so literal
@@ -404,11 +404,11 @@ def build_followup_context(query, refined, sources, scraped, summary, char_budge
     return "\n\n".join(parts)
 
 
-def answer_followup(llm, question, context, history=None, preset="threat_intel", custom_instructions=""):
+def answer_followup(llm, question, context, history=None, preset="general", custom_instructions=""):
     """Answer a grounded follow-up question. `history` is a list of LangChain
     HumanMessage/AIMessage (already windowed by the caller). Streams if the llm
     has streaming callbacks attached; returns the full answer text."""
-    persona = FOLLOWUP_PERSONAS.get(preset, FOLLOWUP_PERSONAS["threat_intel"])
+    persona = FOLLOWUP_PERSONAS.get(preset, FOLLOWUP_PERSONAS["general"])
     extra_instructions = ""
     if custom_instructions and custom_instructions.strip():
         extra_instructions = f"\nAlso keep in mind: {custom_instructions.strip()}\n"
@@ -436,7 +436,7 @@ def answer_followup(llm, question, context, history=None, preset="threat_intel",
 PIVOTS_CONTENT_CHARS = 8000
 
 
-def suggest_pivots(llm, query, content, preset="threat_intel", max_pivots=5):
+def suggest_pivots(llm, query, content, preset="general", max_pivots=5):
     """Structured call: propose up to `max_pivots` short pivot search queries
     that would extend the investigation. Returns a list of strings (empty on
     any failure — pivots are a convenience, never block the pipeline)."""

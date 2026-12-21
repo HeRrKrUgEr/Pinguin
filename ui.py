@@ -279,9 +279,10 @@ for name, value, is_cloud in _providers:
 
 with st.sidebar.expander("⚙️ Prompt Settings"):
     # Labels come from the preset catalog, so the sidebar and the MCP tools name
-    # the four domains identically.
+    # the domains identically.
     preset_options = {label: key for key, (label, _) in PRESETS.items()}
     preset_placeholders = {
+        "general": "Any topic - the report follows the query. e.g. Focus on concrete, verifiable facts and cite each source.",
         "threat_intel": "e.g. Pay extra attention to cryptocurrency wallet addresses and exchange names.",
         "ransomware_malware": "e.g. Highlight any references to double-extortion tactics or known ransomware-as-a-service affiliates.",
         "personal_identity": "e.g. Flag any passport or government ID numbers and note which country they appear to be from.",
