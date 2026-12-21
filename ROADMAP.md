@@ -68,7 +68,11 @@ Status: **COMPLETE** — full suite green (321 passed, 511 subtests).
 
 ## Log
 - Branch `improve/request-types-and-custom-models`, based on `origin/main`
-  (b5d4f5f).
+  (b5d4f5f). Pushed to the fork `HeRrKrUgEr/Pinguin` at commit 7b547b4 — the
+  project's root fork keeps the old name "Pinguin", so
+  `github.com/HeRrKrUgEr/robin` does not exist and `HeRrKrUgEr/Pinguin` is the
+  right remote. PR to open (base apurvsinghgautam/robin:main):
+  https://github.com/HeRrKrUgEr/Pinguin/pull/new/improve/request-types-and-custom-models
 - Files changed: config.py, llm.py, llm_utils.py, mcp_server.py, prompts.py,
   ui.py, tests/mcp_harness.py, tests/test_config.py, tests/test_fencing.py,
   tests/test_llm.py, tests/test_mcp_investigate.py, tests/test_mcp_saving.py,
